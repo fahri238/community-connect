@@ -41,5 +41,7 @@ export const EV = {
   messageDeleted: "message_deleted",
   muteUser: "mute_user",
   kickUser: "kick_user",
+  banUser: "ban_user",
+  reportMessage: "report_message",
   presence: "presence",
 } as const;

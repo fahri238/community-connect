@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Hash, LogOut, Send, Trash2, UserMinus, VolumeX } from "lucide-react";
+import { Flag, Hash, LogOut, Search, Send, Trash2, UserMinus, VolumeX, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { messagesApi, modApi, roomsApi, usersApi } from "@/services/api";
+import { messagesApi, modApi, reportsApi, roomsApi, usersApi } from "@/services/api";
 import { EV, socket } from "@/socket/socket";
 import type { MessageDoc, UserDoc } from "@/data/mockDb";
 import { Avatar } from "@/components/Avatar";
 import { RoleBadge } from "@/components/RoleBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 function formatTime(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function ChatRoom() {
@@ -27,7 +28,11 @@ export default function ChatRoom() {
   const [messages, setMessages] = useState<MessageDoc[]>([]);
   const [members, setMembers] = useState<UserDoc[]>([]);
   const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
   const [typingUsers, setTypingUsers] = useState<Record<string, number>>({});
+  const [isMember, setIsMember] = useState(false);
+  const [reportTarget, setReportTarget] = useState<MessageDoc | null>(null);
+  const [reportReason, setReportReason] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<number | null>(null);
 
@@ -37,12 +42,11 @@ export default function ChatRoom() {
   const refresh = () => {
     setMessages(messagesApi.byRoom(roomId));
     setMembers(roomsApi.members(roomId));
+    if (user) setIsMember(roomsApi.isMember(roomId, user._id));
   };
 
   useEffect(() => {
     if (!room || !user) return;
-    roomsApi.join(roomId, user._id);
-    socket.emit(EV.joinRoom, { roomId, userId: user._id, username: user.username });
     refresh();
 
     const offRecv = socket.on(EV.receiveMessage, (m: MessageDoc) => {
@@ -74,7 +78,6 @@ export default function ChatRoom() {
       }
     });
 
-    // Clear stale typing indicators every 2s.
     const interval = window.setInterval(() => {
       setTypingUsers((t) => {
         const now = Date.now();
@@ -94,6 +97,12 @@ export default function ChatRoom() {
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
   }, [messages.length]);
 
+  const visibleMessages = useMemo(() => {
+    if (!search.trim()) return messages;
+    const s = search.toLowerCase();
+    return messages.filter((m) => !m.deleted && m.message.toLowerCase().includes(s));
+  }, [messages, search]);
+
   if (!room) {
     return (
       <div className="flex flex-1 items-center justify-center">
@@ -104,6 +113,15 @@ export default function ChatRoom() {
       </div>
     );
   }
+
+  const onJoin = () => {
+    if (!user) return;
+    roomsApi.join(roomId, user._id);
+    socket.emit(EV.userJoined, { roomId, userId: user._id, username: user.username });
+    setIsMember(true);
+    setMembers(roomsApi.members(roomId));
+    toast({ title: "Joined", description: `Welcome to #${room.roomName}` });
+  };
 
   const onSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,6 +176,15 @@ export default function ChatRoom() {
     navigate("/dashboard");
   };
 
+  const submitReport = () => {
+    if (!user || !reportTarget || !reportReason.trim()) return;
+    reportsApi.create(reportTarget._id, roomId, user._id, reportTarget.senderId, reportReason.trim());
+    socket.emit(EV.reportMessage, { messageId: reportTarget._id, roomId });
+    toast({ title: "Reported", description: "Moderators will review the message." });
+    setReportTarget(null);
+    setReportReason("");
+  };
+
   const onlineMembers = members.filter((m) => m.isOnline);
   const offlineMembers = members.filter((m) => !m.isOnline);
   const typingNames = Object.keys(typingUsers);
@@ -165,24 +192,44 @@ export default function ChatRoom() {
   return (
     <div className="flex h-screen flex-1">
       <section className="flex flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-border bg-card/40 px-6 py-3 backdrop-blur">
-          <div className="flex items-center gap-3">
+        <header className="flex items-center justify-between gap-3 border-b border-border bg-card/40 px-6 py-3 backdrop-blur">
+          <div className="flex items-center gap-3 min-w-0">
             <Hash className="h-5 w-5 text-muted-foreground" />
-            <div>
-              <h1 className="text-base font-semibold">{room.roomName}</h1>
-              <p className="text-xs text-muted-foreground">{room.description}</p>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-semibold">{room.roomName}</h1>
+              <p className="truncate text-xs text-muted-foreground">{room.description}</p>
             </div>
           </div>
-          <Button variant="ghost" size="sm" onClick={onLeave}>
-            <LogOut className="mr-1 h-4 w-4" /> Leave
-          </Button>
+          <div className="flex items-center gap-2">
+            <div className="relative hidden sm:block">
+              <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search in room…"
+                className="h-8 w-56 bg-input pl-7 text-sm"
+              />
+              {search && (
+                <button onClick={() => setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            {isMember && (
+              <Button variant="ghost" size="sm" onClick={onLeave}>
+                <LogOut className="mr-1 h-4 w-4" /> Leave
+              </Button>
+            )}
+          </div>
         </header>
 
         <div ref={scrollerRef} className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
-          {messages.length === 0 && (
-            <p className="py-12 text-center text-sm text-muted-foreground">No messages yet — be the first to say hi 👋</p>
+          {visibleMessages.length === 0 && (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              {search ? "No messages match your search." : "No messages yet — be the first to say hi 👋"}
+            </p>
           )}
-          {messages.map((m) => {
+          {visibleMessages.map((m) => {
             const sender = usersApi.get(m.senderId);
             const mine = m.senderId === user?._id;
             return (
@@ -205,14 +252,25 @@ export default function ChatRoom() {
                     {m.deleted ? "[message deleted by moderator]" : m.message}
                   </div>
                 </div>
-                {isMod && !m.deleted && !mine && (
-                  <button
-                    onClick={() => onDelete(m)}
-                    title="Delete message"
-                    className="opacity-0 group-hover:opacity-100 transition-opacity self-center rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                {!m.deleted && !mine && (
+                  <div className="opacity-0 group-hover:opacity-100 transition-opacity self-center flex gap-1">
+                    {isMod && (
+                      <button
+                        onClick={() => onDelete(m)}
+                        title="Delete message"
+                        className="rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setReportTarget(m)}
+                      title="Report message"
+                      className="rounded-md p-1 text-muted-foreground hover:bg-warning/10 hover:text-warning"
+                    >
+                      <Flag className="h-4 w-4" />
+                    </button>
+                  </div>
                 )}
               </div>
             );
@@ -229,19 +287,26 @@ export default function ChatRoom() {
           )}
         </div>
 
-        <form onSubmit={onSend} className="flex items-center gap-2 border-t border-border bg-card/40 p-4 backdrop-blur">
-          <Input
-            value={draft}
-            onChange={(e) => onTyping(e.target.value)}
-            placeholder={muted ? "You are muted" : `Message #${room.roomName}`}
-            disabled={!!muted}
-            maxLength={500}
-            className="flex-1 bg-input"
-          />
-          <Button type="submit" disabled={!draft.trim() || !!muted} className="bg-gradient-primary hover:opacity-90">
-            <Send className="h-4 w-4" />
-          </Button>
-        </form>
+        {isMember ? (
+          <form onSubmit={onSend} className="flex items-center gap-2 border-t border-border bg-card/40 p-4 backdrop-blur">
+            <Input
+              value={draft}
+              onChange={(e) => onTyping(e.target.value)}
+              placeholder={muted ? "You are muted" : `Message #${room.roomName}`}
+              disabled={!!muted}
+              maxLength={500}
+              className="flex-1 bg-input"
+            />
+            <Button type="submit" disabled={!draft.trim() || !!muted} className="bg-gradient-primary hover:opacity-90">
+              <Send className="h-4 w-4" />
+            </Button>
+          </form>
+        ) : (
+          <div className="flex items-center justify-between gap-3 border-t border-border bg-card/40 p-4 backdrop-blur">
+            <p className="text-sm text-muted-foreground">Join <span className="font-semibold text-foreground">#{room.roomName}</span> to send messages.</p>
+            <Button onClick={onJoin} className="bg-gradient-primary hover:opacity-90">Join room</Button>
+          </div>
+        )}
       </section>
 
       <aside className="hidden w-64 shrink-0 flex-col border-l border-border bg-card/40 lg:flex">
@@ -253,6 +318,34 @@ export default function ChatRoom() {
           <MemberGroup label={`Offline — ${offlineMembers.length}`} users={offlineMembers} isMod={isMod} currentId={user!._id} onMute={onMute} onKick={onKick} dimmed />
         </div>
       </aside>
+
+      <Dialog open={!!reportTarget} onOpenChange={(o) => { if (!o) { setReportTarget(null); setReportReason(""); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Report message</DialogTitle>
+          </DialogHeader>
+          {reportTarget && (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+              <p className="text-xs text-muted-foreground">{usersApi.get(reportTarget.senderId)?.username}</p>
+              <p className="mt-1">{reportTarget.message}</p>
+            </div>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="reason">Reason</Label>
+            <Input
+              id="reason"
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Spam, harassment, etc."
+              maxLength={140}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setReportTarget(null)}>Cancel</Button>
+            <Button onClick={submitReport} disabled={!reportReason.trim()} className="bg-gradient-primary">Submit report</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

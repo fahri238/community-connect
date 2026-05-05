@@ -1,5 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Hash, LayoutDashboard, LogOut, Settings, Shield, ShieldCheck, Users, UserCircle, Crown, MessageSquare } from "lucide-react";
+import { Hash, LayoutDashboard, LogOut, Search, Settings, Shield, ShieldCheck, Users, UserCircle, Crown, MessageSquare, Flag } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { reportsApi } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { roomsApi } from "@/services/api";
 import { useEffect, useState } from "react";
@@ -13,6 +15,7 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [rooms, setRooms] = useState(roomsApi.list());
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     const refresh = () => setRooms(roomsApi.list());
@@ -20,6 +23,8 @@ export default function AppLayout() {
     const offLeft = socket.on(EV.userLeft, refresh);
     return () => { offJoin(); offLeft(); };
   }, []);
+
+  const filteredRooms = rooms.filter((r) => r.roomName.toLowerCase().includes(query.toLowerCase()));
 
   if (!user) return null;
 
@@ -43,8 +48,17 @@ export default function AppLayout() {
           <NavItem to="/dashboard" icon={LayoutDashboard} label="Dashboard" active={pathname === "/dashboard"} />
 
           <p className="mt-5 mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">Channels</p>
+          <div className="relative mb-2 px-1">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sidebar-foreground/60" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search rooms"
+              className="h-8 pl-8 bg-sidebar-accent/40 border-sidebar-border text-sm"
+            />
+          </div>
           <div className="space-y-0.5">
-            {rooms.map((r) => (
+            {filteredRooms.map((r) => (
               <NavLink
                 key={r._id}
                 to={`/rooms/${r._id}`}
@@ -59,12 +73,16 @@ export default function AppLayout() {
                 <span className="truncate">{r.roomName}</span>
               </NavLink>
             ))}
+            {filteredRooms.length === 0 && (
+              <p className="px-3 py-2 text-xs text-sidebar-foreground/60">No matches.</p>
+            )}
           </div>
 
           {(user.role === "moderator" || user.role === "admin") && (
             <>
               <p className="mt-5 mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">Moderation</p>
               <NavItem to="/moderator" icon={Shield} label="Mod dashboard" active={pathname === "/moderator"} />
+              <NavItem to="/moderator/reports" icon={Flag} label="Reports" active={pathname.startsWith("/moderator/reports")} badge={reportsApi.open().length} />
               <NavItem to="/moderator/logs" icon={ShieldCheck} label="Activity logs" active={pathname.startsWith("/moderator/logs")} />
             </>
           )}
@@ -104,7 +122,7 @@ export default function AppLayout() {
   );
 }
 
-function NavItem({ to, icon: Icon, label, active }: { to: string; icon: any; label: string; active: boolean }) {
+function NavItem({ to, icon: Icon, label, active, badge }: { to: string; icon: any; label: string; active: boolean; badge?: number }) {
   return (
     <NavLink
       to={to}
@@ -116,7 +134,10 @@ function NavItem({ to, icon: Icon, label, active }: { to: string; icon: any; lab
       )}
     >
       <Icon className="h-4 w-4" />
-      <span>{label}</span>
+      <span className="flex-1">{label}</span>
+      {!!badge && badge > 0 && (
+        <span className="rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-destructive-foreground">{badge}</span>
+      )}
     </NavLink>
   );
 }

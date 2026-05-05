@@ -1,7 +1,7 @@
 // Mock REST API mimicking Express controllers.
 // In production these would hit /api/auth, /api/rooms, /api/messages, etc.
 
-import { db, id, seed, type ModerationAction, type Role, type UserDoc, type RoomDoc, type MessageDoc } from "@/data/mockDb";
+import { db, id, seed, type ModerationAction, type Role, type UserDoc, type RoomDoc, type MessageDoc, type ReportDoc } from "@/data/mockDb";
 import { sign, verify } from "./jwt";
 
 seed();
@@ -29,6 +29,9 @@ export const auth = {
   login: async (email: string, password: string) => {
     const u = db.users.findByEmail(email);
     if (!u || u.password !== password) throw new Error("Invalid credentials");
+    if (u.bannedUntil && u.bannedUntil > Date.now()) {
+      throw new Error(`Account suspended until ${new Date(u.bannedUntil).toLocaleString()}`);
+    }
     db.users.update(u._id, { isOnline: true });
     return auth.issue({ ...u, isOnline: true });
   },
@@ -62,6 +65,14 @@ export const usersApi = {
   mute: (id: string, minutes: number) =>
     db.users.update(id, { mutedUntil: Date.now() + minutes * 60 * 1000 }),
   unmute: (id: string) => db.users.update(id, { mutedUntil: null }),
+  ban: (id: string, hours: number) =>
+    db.users.update(id, { bannedUntil: Date.now() + hours * 60 * 60 * 1000, isOnline: false }),
+  unban: (id: string) => db.users.update(id, { bannedUntil: null }),
+  search: (q: string) => {
+    const s = q.toLowerCase().trim();
+    if (!s) return db.users.all();
+    return db.users.all().filter((u) => u.username.toLowerCase().includes(s) || u.email.toLowerCase().includes(s));
+  },
 };
 
 export const roomsApi = {
@@ -77,13 +88,25 @@ export const roomsApi = {
     db.members.removeRoom(id);
     db.rooms.remove(id);
   },
+  update: (id: string, patch: Partial<RoomDoc>) => db.rooms.update(id, patch),
   members: (roomId: string) => {
     const ids = db.members.byRoom(roomId).map((m) => m.userId);
     return db.users.all().filter((u) => ids.includes(u._id));
   },
+  isMember: (roomId: string, userId: string) =>
+    db.members.byRoom(roomId).some((m) => m.userId === userId),
   forUser: (userId: string) => {
     const ids = db.members.byUser(userId).map((m) => m.roomId);
     return db.rooms.all().filter((r) => ids.includes(r._id));
+  },
+  available: (userId: string) => {
+    const joined = new Set(db.members.byUser(userId).map((m) => m.roomId));
+    return db.rooms.all().filter((r) => !joined.has(r._id));
+  },
+  search: (q: string) => {
+    const s = q.toLowerCase().trim();
+    if (!s) return db.rooms.all();
+    return db.rooms.all().filter((r) => r.roomName.toLowerCase().includes(s) || r.description.toLowerCase().includes(s));
   },
   join: (roomId: string, userId: string) => db.members.join(roomId, userId),
   leave: (roomId: string, userId: string) => db.members.leave(roomId, userId),
@@ -91,6 +114,12 @@ export const roomsApi = {
 
 export const messagesApi = {
   byRoom: (roomId: string) => db.messages.byRoom(roomId),
+  get: (mid: string) => db.messages.all().find((m) => m._id === mid),
+  search: (roomId: string, q: string) => {
+    const s = q.toLowerCase().trim();
+    if (!s) return db.messages.byRoom(roomId);
+    return db.messages.byRoom(roomId).filter((m) => !m.deleted && m.message.toLowerCase().includes(s));
+  },
   send: (roomId: string, senderId: string, message: string) => {
     const m: MessageDoc = {
       _id: id("msg"), roomId, senderId, message, messageType: "text",
@@ -122,4 +151,25 @@ export const modApi = {
       createdAt: new Date().toISOString(),
     }),
   logs: () => db.logs.all(),
+  removeLog: (id: string) => db.logs.save(db.logs.all().filter((l) => l._id !== id)),
+};
+
+export const reportsApi = {
+  list: () => db.reports.all(),
+  open: () => db.reports.open(),
+  create: (messageId: string, roomId: string, reportedBy: string, reportedUserId: string, reason: string) => {
+    const r: ReportDoc = {
+      _id: id("rep"), messageId, roomId, reportedBy, reportedUserId, reason,
+      status: "open", createdAt: new Date().toISOString(),
+    };
+    db.reports.insert(r);
+    return r;
+  },
+  resolve: (id: string, moderatorId: string, dismiss = false) => {
+    db.reports.update(id, {
+      status: dismiss ? "dismissed" : "resolved",
+      resolvedBy: moderatorId,
+      resolvedAt: new Date().toISOString(),
+    });
+  },
 };

@@ -4,8 +4,10 @@ import { modApi, roomsApi } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Trash2, Hash } from "lucide-react";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Pencil, Trash2, Hash } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import type { RoomDoc } from "@/data/mockDb";
 
 export default function ManageRooms() {
   const { user } = useAuth();
@@ -14,6 +16,9 @@ export default function ManageRooms() {
   const refresh = () => setTick((t) => t + 1);
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
+  const [editing, setEditing] = useState<RoomDoc | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
   if (!user) return null;
   const rooms = roomsApi.list();
 
@@ -31,6 +36,22 @@ export default function ManageRooms() {
     if (!confirm("Delete this room and all its messages from membership lists?")) return;
     roomsApi.remove(id);
     modApi.log(user._id, "delete_room", { roomId: id, reason: "Room deleted" });
+    refresh();
+  };
+
+  const startEdit = (r: RoomDoc) => {
+    setEditing(r);
+    setEditName(r.roomName);
+    setEditDesc(r.description);
+  };
+
+  const saveEdit = () => {
+    if (!editing || !editName.trim()) return;
+    const newName = editName.trim().toLowerCase().replace(/\s+/g, "-");
+    roomsApi.update(editing._id, { roomName: newName, description: editDesc.trim() });
+    modApi.log(user._id, "edit_room", { roomId: editing._id, reason: `Renamed to #${newName}` });
+    toast({ title: "Room updated", description: `#${newName}` });
+    setEditing(null);
     refresh();
   };
 
@@ -60,12 +81,37 @@ export default function ManageRooms() {
                 <p className="truncate text-xs text-muted-foreground">{r.description || "No description"}</p>
               </div>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => remove(r._id)} className="text-destructive hover:bg-destructive/10">
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <div className="flex gap-1">
+              <Button variant="ghost" size="sm" onClick={() => startEdit(r)} className="text-primary">
+                <Pencil className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => remove(r._id)} className="text-destructive hover:bg-destructive/10">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         ))}
       </div>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit room</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label htmlFor="en">Room name</Label>
+              <Input id="en" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={24} />
+            </div>
+            <div>
+              <Label htmlFor="ed">Description</Label>
+              <Input id="ed" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} maxLength={120} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button onClick={saveEdit} disabled={!editName.trim()} className="bg-gradient-primary">Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
-import { Shield, ShieldCheck, MessageCircle } from "lucide-react";
-import { messagesApi, modApi, roomsApi, usersApi } from "@/services/api";
+import { Flag, Shield, ShieldCheck, MessageCircle } from "lucide-react";
+import { messagesApi, modApi, reportsApi, roomsApi, usersApi } from "@/services/api";
 import { Avatar } from "@/components/Avatar";
 import { RoleBadge } from "@/components/RoleBadge";
 
@@ -8,6 +8,7 @@ export default function ModeratorDashboard() {
   const logs = modApi.logs().slice(0, 8);
   const rooms = roomsApi.list();
   const muted = usersApi.list().filter((u) => u.mutedUntil && u.mutedUntil > Date.now());
+  const openReports = reportsApi.open();
 
   return (
     <div className="flex-1 overflow-y-auto p-6 lg:p-10 bg-gradient-surface">
@@ -16,7 +17,14 @@ export default function ModeratorDashboard() {
         <h1 className="text-3xl font-bold">Moderation control center</h1>
       </header>
 
-      <div className="grid gap-4 md:grid-cols-3 mb-8">
+      <div className="grid gap-4 md:grid-cols-4 mb-8">
+        <Link to="/moderator/reports" className="rounded-2xl border border-border bg-card p-5 shadow-elegant hover:border-warning/60 transition">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Open reports</p>
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-warning/15 text-warning"><Flag className="h-5 w-5" /></div>
+          </div>
+          <p className="mt-3 text-3xl font-bold">{openReports.length}</p>
+        </Link>
         <Stat icon={<ShieldCheck className="h-5 w-5" />} label="Mod actions" value={modApi.logs().length} />
         <Stat icon={<MessageCircle className="h-5 w-5" />} label="Active rooms" value={rooms.length} />
         <Stat icon={<Shield className="h-5 w-5" />} label="Currently muted" value={muted.length} />

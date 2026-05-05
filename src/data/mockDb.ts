@@ -12,7 +12,21 @@ export interface UserDoc {
   avatar: string;
   isOnline: boolean;
   mutedUntil?: number | null;
+  bannedUntil?: number | null;
   createdAt: string;
+}
+
+export interface ReportDoc {
+  _id: string;
+  messageId: string;
+  roomId: string;
+  reportedBy: string;
+  reportedUserId: string;
+  reason: string;
+  status: "open" | "resolved" | "dismissed";
+  createdAt: string;
+  resolvedBy?: string | null;
+  resolvedAt?: string | null;
 }
 
 export interface RoomDoc {
@@ -41,7 +55,10 @@ export interface RoomMemberDoc {
   joinedAt: string;
 }
 
-export type ModerationAction = "delete_message" | "mute" | "kick" | "appoint_mod" | "remove_mod" | "delete_room" | "create_room";
+export type ModerationAction =
+  | "delete_message" | "mute" | "unmute" | "kick" | "appoint_mod" | "remove_mod"
+  | "delete_room" | "create_room" | "edit_room" | "ban_user" | "unban_user"
+  | "resolve_report" | "dismiss_report";
 
 export interface ModerationLogDoc {
   _id: string;
@@ -59,6 +76,7 @@ const KEYS = {
   messages: "db.messages",
   members: "db.room_members",
   logs: "db.moderation_logs",
+  reports: "db.reports",
 };
 
 function read<T>(key: string, fallback: T): T {
@@ -90,6 +108,11 @@ export const db = {
     save: (list: RoomDoc[]) => write(KEYS.rooms, list),
     findById: (id: string) => db.rooms.all().find((r) => r._id === id),
     insert: (r: RoomDoc) => { const list = db.rooms.all(); list.push(r); db.rooms.save(list); return r; },
+    update: (id: string, patch: Partial<RoomDoc>) => {
+      const list = db.rooms.all().map((r) => (r._id === id ? { ...r, ...patch } : r));
+      db.rooms.save(list);
+      return list.find((r) => r._id === id);
+    },
     remove: (id: string) => db.rooms.save(db.rooms.all().filter((r) => r._id !== id)),
   },
   messages: {
@@ -126,6 +149,16 @@ export const db = {
     save: (list: ModerationLogDoc[]) => write(KEYS.logs, list),
     insert: (l: ModerationLogDoc) => { const list = db.logs.all(); list.unshift(l); db.logs.save(list); return l; },
   },
+  reports: {
+    all: () => read<ReportDoc[]>(KEYS.reports, []),
+    save: (list: ReportDoc[]) => write(KEYS.reports, list),
+    open: () => db.reports.all().filter((r) => r.status === "open"),
+    insert: (r: ReportDoc) => { const list = db.reports.all(); list.unshift(r); db.reports.save(list); return r; },
+    update: (id: string, patch: Partial<ReportDoc>) => {
+      const list = db.reports.all().map((r) => (r._id === id ? { ...r, ...patch } : r));
+      db.reports.save(list);
+    },
+  },
 };
 
 export function id(prefix: string) {
@@ -133,7 +166,7 @@ export function id(prefix: string) {
 }
 
 export function seed() {
-  if (localStorage.getItem("db.seeded") === "1") return;
+  if (localStorage.getItem("db.seeded") === "v2") return;
   const now = new Date().toISOString();
   const admin: UserDoc = { _id: "user_admin", username: "admin", email: "admin@chat.com", password: "admin123", role: "admin", avatar: "A", isOnline: false, createdAt: now };
   const mod: UserDoc = { _id: "user_mod", username: "moderator", email: "mod@chat.com", password: "mod123", role: "moderator", avatar: "M", isOnline: false, createdAt: now };
@@ -165,6 +198,7 @@ export function seed() {
   ];
   db.messages.save(msgs);
   db.logs.save([]);
+  db.reports.save([]);
 
-  localStorage.setItem("db.seeded", "1");
+  localStorage.setItem("db.seeded", "v2");
 }

@@ -14,6 +14,7 @@ import ChatRoom from "./pages/ChatRoom";
 import Profile from "./pages/Profile";
 import ModeratorDashboard from "./pages/ModeratorDashboard";
 import ModerationLogs from "./pages/ModerationLogs";
+import Reports from "./pages/Reports";
 import AdminDashboard from "./pages/AdminDashboard";
 import ManageUsers from "./pages/ManageUsers";
 import ManageRooms from "./pages/ManageRooms";
@@ -41,6 +42,7 @@ const App = () => (
 
             <Route element={<ProtectedRoute roles={["moderator", "admin"]}><AppLayout /></ProtectedRoute>}>
               <Route path="/moderator" element={<ModeratorDashboard />} />
+              <Route path="/moderator/reports" element={<Reports />} />
               <Route path="/moderator/logs" element={<ModerationLogs />} />
             </Route>
 
