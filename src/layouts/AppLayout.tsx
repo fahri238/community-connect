@@ -122,7 +122,7 @@ export default function AppLayout() {
   );
 }
 
-function NavItem({ to, icon: Icon, label, active }: { to: string; icon: any; label: string; active: boolean }) {
+function NavItem({ to, icon: Icon, label, active, badge }: { to: string; icon: any; label: string; active: boolean; badge?: number }) {
   return (
     <NavLink
       to={to}
@@ -134,7 +134,10 @@ function NavItem({ to, icon: Icon, label, active }: { to: string; icon: any; lab
       )}
     >
       <Icon className="h-4 w-4" />
-      <span>{label}</span>
+      <span className="flex-1">{label}</span>
+      {!!badge && badge > 0 && (
+        <span className="rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-destructive-foreground">{badge}</span>
+      )}
     </NavLink>
   );
 }
