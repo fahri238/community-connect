@@ -1,5 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Hash, LayoutDashboard, LogOut, Settings, Shield, ShieldCheck, Users, UserCircle, Crown, MessageSquare } from "lucide-react";
+import { Hash, LayoutDashboard, LogOut, Search, Settings, Shield, ShieldCheck, Users, UserCircle, Crown, MessageSquare, Flag } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { reportsApi } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { roomsApi } from "@/services/api";
 import { useEffect, useState } from "react";
@@ -13,6 +15,7 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [rooms, setRooms] = useState(roomsApi.list());
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     const refresh = () => setRooms(roomsApi.list());
@@ -20,6 +23,8 @@ export default function AppLayout() {
     const offLeft = socket.on(EV.userLeft, refresh);
     return () => { offJoin(); offLeft(); };
   }, []);
+
+  const filteredRooms = rooms.filter((r) => r.roomName.toLowerCase().includes(query.toLowerCase()));
 
   if (!user) return null;
 
