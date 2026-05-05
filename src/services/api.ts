@@ -145,4 +145,25 @@ export const modApi = {
       createdAt: new Date().toISOString(),
     }),
   logs: () => db.logs.all(),
+  removeLog: (id: string) => db.logs.save(db.logs.all().filter((l) => l._id !== id)),
+};
+
+export const reportsApi = {
+  list: () => db.reports.all(),
+  open: () => db.reports.open(),
+  create: (messageId: string, roomId: string, reportedBy: string, reportedUserId: string, reason: string) => {
+    const r: ReportDoc = {
+      _id: id("rep"), messageId, roomId, reportedBy, reportedUserId, reason,
+      status: "open", createdAt: new Date().toISOString(),
+    };
+    db.reports.insert(r);
+    return r;
+  },
+  resolve: (id: string, moderatorId: string, dismiss = false) => {
+    db.reports.update(id, {
+      status: dismiss ? "dismissed" : "resolved",
+      resolvedBy: moderatorId,
+      resolvedAt: new Date().toISOString(),
+    });
+  },
 };
