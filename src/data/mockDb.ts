@@ -55,7 +55,10 @@ export interface RoomMemberDoc {
   joinedAt: string;
 }
 
-export type ModerationAction = "delete_message" | "mute" | "kick" | "appoint_mod" | "remove_mod" | "delete_room" | "create_room";
+export type ModerationAction =
+  | "delete_message" | "mute" | "unmute" | "kick" | "appoint_mod" | "remove_mod"
+  | "delete_room" | "create_room" | "edit_room" | "ban_user" | "unban_user"
+  | "resolve_report" | "dismiss_report";
 
 export interface ModerationLogDoc {
   _id: string;
@@ -73,6 +76,7 @@ const KEYS = {
   messages: "db.messages",
   members: "db.room_members",
   logs: "db.moderation_logs",
+  reports: "db.reports",
 };
 
 function read<T>(key: string, fallback: T): T {
