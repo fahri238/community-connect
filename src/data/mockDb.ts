@@ -12,7 +12,21 @@ export interface UserDoc {
   avatar: string;
   isOnline: boolean;
   mutedUntil?: number | null;
+  bannedUntil?: number | null;
   createdAt: string;
+}
+
+export interface ReportDoc {
+  _id: string;
+  messageId: string;
+  roomId: string;
+  reportedBy: string;
+  reportedUserId: string;
+  reason: string;
+  status: "open" | "resolved" | "dismissed";
+  createdAt: string;
+  resolvedBy?: string | null;
+  resolvedAt?: string | null;
 }
 
 export interface RoomDoc {
