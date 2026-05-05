@@ -144,6 +144,21 @@ export const db = {
     save: (list: ModerationLogDoc[]) => write(KEYS.logs, list),
     insert: (l: ModerationLogDoc) => { const list = db.logs.all(); list.unshift(l); db.logs.save(list); return l; },
   },
+  reports: {
+    all: () => read<ReportDoc[]>(KEYS.reports, []),
+    save: (list: ReportDoc[]) => write(KEYS.reports, list),
+    open: () => db.reports.all().filter((r) => r.status === "open"),
+    insert: (r: ReportDoc) => { const list = db.reports.all(); list.unshift(r); db.reports.save(list); return r; },
+    update: (id: string, patch: Partial<ReportDoc>) => {
+      const list = db.reports.all().map((r) => (r._id === id ? { ...r, ...patch } : r));
+      db.reports.save(list);
+    },
+  },
+  rooms_update: (id: string, patch: Partial<RoomDoc>) => {
+    const list = db.rooms.all().map((r) => (r._id === id ? { ...r, ...patch } : r));
+    db.rooms.save(list);
+    return list.find((r) => r._id === id);
+  },
 };
 
 export function id(prefix: string) {
@@ -183,6 +198,7 @@ export function seed() {
   ];
   db.messages.save(msgs);
   db.logs.save([]);
+  db.reports.save([]);
 
   localStorage.setItem("db.seeded", "1");
 }
