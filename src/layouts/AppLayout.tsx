@@ -48,8 +48,17 @@ export default function AppLayout() {
           <NavItem to="/dashboard" icon={LayoutDashboard} label="Dashboard" active={pathname === "/dashboard"} />
 
           <p className="mt-5 mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">Channels</p>
+          <div className="relative mb-2 px-1">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sidebar-foreground/60" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search rooms"
+              className="h-8 pl-8 bg-sidebar-accent/40 border-sidebar-border text-sm"
+            />
+          </div>
           <div className="space-y-0.5">
-            {rooms.map((r) => (
+            {filteredRooms.map((r) => (
               <NavLink
                 key={r._id}
                 to={`/rooms/${r._id}`}
@@ -64,6 +73,9 @@ export default function AppLayout() {
                 <span className="truncate">{r.roomName}</span>
               </NavLink>
             ))}
+            {filteredRooms.length === 0 && (
+              <p className="px-3 py-2 text-xs text-sidebar-foreground/60">No matches.</p>
+            )}
           </div>
 
           {(user.role === "moderator" || user.role === "admin") && (
