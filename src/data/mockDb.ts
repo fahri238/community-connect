@@ -108,6 +108,11 @@ export const db = {
     save: (list: RoomDoc[]) => write(KEYS.rooms, list),
     findById: (id: string) => db.rooms.all().find((r) => r._id === id),
     insert: (r: RoomDoc) => { const list = db.rooms.all(); list.push(r); db.rooms.save(list); return r; },
+    update: (id: string, patch: Partial<RoomDoc>) => {
+      const list = db.rooms.all().map((r) => (r._id === id ? { ...r, ...patch } : r));
+      db.rooms.save(list);
+      return list.find((r) => r._id === id);
+    },
     remove: (id: string) => db.rooms.save(db.rooms.all().filter((r) => r._id !== id)),
   },
   messages: {
@@ -153,11 +158,6 @@ export const db = {
       const list = db.reports.all().map((r) => (r._id === id ? { ...r, ...patch } : r));
       db.reports.save(list);
     },
-  },
-  rooms_update: (id: string, patch: Partial<RoomDoc>) => {
-    const list = db.rooms.all().map((r) => (r._id === id ? { ...r, ...patch } : r));
-    db.rooms.save(list);
-    return list.find((r) => r._id === id);
   },
 };
 
