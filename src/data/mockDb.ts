@@ -200,5 +200,5 @@ export function seed() {
   db.logs.save([]);
   db.reports.save([]);
 
-  localStorage.setItem("db.seeded", "1");
+  localStorage.setItem("db.seeded", "v2");
 }
