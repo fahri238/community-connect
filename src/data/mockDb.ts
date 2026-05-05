@@ -166,7 +166,7 @@ export function id(prefix: string) {
 }
 
 export function seed() {
-  if (localStorage.getItem("db.seeded") === "1") return;
+  if (localStorage.getItem("db.seeded") === "v2") return;
   const now = new Date().toISOString();
   const admin: UserDoc = { _id: "user_admin", username: "admin", email: "admin@chat.com", password: "admin123", role: "admin", avatar: "A", isOnline: false, createdAt: now };
   const mod: UserDoc = { _id: "user_mod", username: "moderator", email: "mod@chat.com", password: "mod123", role: "moderator", avatar: "M", isOnline: false, createdAt: now };
