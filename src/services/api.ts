@@ -114,6 +114,12 @@ export const roomsApi = {
 
 export const messagesApi = {
   byRoom: (roomId: string) => db.messages.byRoom(roomId),
+  get: (mid: string) => db.messages.all().find((m) => m._id === mid),
+  search: (roomId: string, q: string) => {
+    const s = q.toLowerCase().trim();
+    if (!s) return db.messages.byRoom(roomId);
+    return db.messages.byRoom(roomId).filter((m) => !m.deleted && m.message.toLowerCase().includes(s));
+  },
   send: (roomId: string, senderId: string, message: string) => {
     const m: MessageDoc = {
       _id: id("msg"), roomId, senderId, message, messageType: "text",
