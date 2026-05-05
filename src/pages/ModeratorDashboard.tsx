@@ -1,0 +1,100 @@
+import { Link } from "react-router-dom";
+import { Shield, ShieldCheck, MessageCircle } from "lucide-react";
+import { messagesApi, modApi, roomsApi, usersApi } from "@/services/api";
+import { Avatar } from "@/components/Avatar";
+import { RoleBadge } from "@/components/RoleBadge";
+
+export default function ModeratorDashboard() {
+  const logs = modApi.logs().slice(0, 8);
+  const rooms = roomsApi.list();
+  const muted = usersApi.list().filter((u) => u.mutedUntil && u.mutedUntil > Date.now());
+
+  return (
+    <div className="flex-1 overflow-y-auto p-6 lg:p-10 bg-gradient-surface">
+      <header className="mb-8">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Moderator</p>
+        <h1 className="text-3xl font-bold">Moderation control center</h1>
+      </header>
+
+      <div className="grid gap-4 md:grid-cols-3 mb-8">
+        <Stat icon={<ShieldCheck className="h-5 w-5" />} label="Mod actions" value={modApi.logs().length} />
+        <Stat icon={<MessageCircle className="h-5 w-5" />} label="Active rooms" value={rooms.length} />
+        <Stat icon={<Shield className="h-5 w-5" />} label="Currently muted" value={muted.length} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-border bg-card p-6 shadow-elegant">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Recent moderation logs</h2>
+            <Link to="/moderator/logs" className="text-xs text-primary hover:underline">View all →</Link>
+          </div>
+          <div className="space-y-3">
+            {logs.map((l) => {
+              const mod = usersApi.get(l.moderatorId);
+              const target = l.targetUserId ? usersApi.get(l.targetUserId) : null;
+              return (
+                <div key={l._id} className="flex items-start gap-3 rounded-lg border border-border bg-background p-3">
+                  <Avatar name={mod?.username ?? "?"} size="sm" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm">
+                      <span className="font-semibold">{mod?.username}</span>{" "}
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">{l.actionType.replace("_", " ")}</span>
+                      {target && <> on <span className="font-semibold">{target.username}</span></>}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{l.reason || "No reason"} · {new Date(l.createdAt).toLocaleString()}</p>
+                  </div>
+                </div>
+              );
+            })}
+            {logs.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No moderation activity yet.</p>}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-6 shadow-elegant">
+          <h2 className="mb-4 text-lg font-semibold">Active rooms</h2>
+          <div className="space-y-2">
+            {rooms.map((r) => {
+              const count = messagesApi.byRoom(r._id).length;
+              return (
+                <Link key={r._id} to={`/rooms/${r._id}`} className="flex items-center justify-between rounded-lg border border-border bg-background p-3 hover:border-primary/50">
+                  <span className="font-medium">#{r.roomName}</span>
+                  <span className="text-xs text-muted-foreground">{count} messages</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {muted.length > 0 && (
+          <section className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 shadow-elegant">
+            <h2 className="mb-4 text-lg font-semibold">Currently muted users</h2>
+            <div className="space-y-2">
+              {muted.map((u) => (
+                <div key={u._id} className="flex items-center gap-3 rounded-lg border border-border bg-background p-3">
+                  <Avatar name={u.username} size="sm" online={u.isOnline} />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium">{u.username}</p>
+                    <RoleBadge role={u.role} />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Until {new Date(u.mutedUntil!).toLocaleTimeString()}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-elegant">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</div>
+      </div>
+      <p className="mt-3 text-3xl font-bold">{value}</p>
+    </div>
+  );
+}
