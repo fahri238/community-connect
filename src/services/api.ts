@@ -65,6 +65,14 @@ export const usersApi = {
   mute: (id: string, minutes: number) =>
     db.users.update(id, { mutedUntil: Date.now() + minutes * 60 * 1000 }),
   unmute: (id: string) => db.users.update(id, { mutedUntil: null }),
+  ban: (id: string, hours: number) =>
+    db.users.update(id, { bannedUntil: Date.now() + hours * 60 * 60 * 1000, isOnline: false }),
+  unban: (id: string) => db.users.update(id, { bannedUntil: null }),
+  search: (q: string) => {
+    const s = q.toLowerCase().trim();
+    if (!s) return db.users.all();
+    return db.users.all().filter((u) => u.username.toLowerCase().includes(s) || u.email.toLowerCase().includes(s));
+  },
 };
 
 export const roomsApi = {
@@ -80,13 +88,25 @@ export const roomsApi = {
     db.members.removeRoom(id);
     db.rooms.remove(id);
   },
+  update: (id: string, patch: Partial<RoomDoc>) => db.rooms.update(id, patch),
   members: (roomId: string) => {
     const ids = db.members.byRoom(roomId).map((m) => m.userId);
     return db.users.all().filter((u) => ids.includes(u._id));
   },
+  isMember: (roomId: string, userId: string) =>
+    db.members.byRoom(roomId).some((m) => m.userId === userId),
   forUser: (userId: string) => {
     const ids = db.members.byUser(userId).map((m) => m.roomId);
     return db.rooms.all().filter((r) => ids.includes(r._id));
+  },
+  available: (userId: string) => {
+    const joined = new Set(db.members.byUser(userId).map((m) => m.roomId));
+    return db.rooms.all().filter((r) => !joined.has(r._id));
+  },
+  search: (q: string) => {
+    const s = q.toLowerCase().trim();
+    if (!s) return db.rooms.all();
+    return db.rooms.all().filter((r) => r.roomName.toLowerCase().includes(s) || r.description.toLowerCase().includes(s));
   },
   join: (roomId: string, userId: string) => db.members.join(roomId, userId),
   leave: (roomId: string, userId: string) => db.members.leave(roomId, userId),
