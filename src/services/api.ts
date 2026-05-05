@@ -1,7 +1,7 @@
 // Mock REST API mimicking Express controllers.
 // In production these would hit /api/auth, /api/rooms, /api/messages, etc.
 
-import { db, id, seed, type ModerationAction, type Role, type UserDoc, type RoomDoc, type MessageDoc } from "@/data/mockDb";
+import { db, id, seed, type ModerationAction, type Role, type UserDoc, type RoomDoc, type MessageDoc, type ReportDoc } from "@/data/mockDb";
 import { sign, verify } from "./jwt";
 
 seed();
@@ -29,6 +29,9 @@ export const auth = {
   login: async (email: string, password: string) => {
     const u = db.users.findByEmail(email);
     if (!u || u.password !== password) throw new Error("Invalid credentials");
+    if (u.bannedUntil && u.bannedUntil > Date.now()) {
+      throw new Error(`Account suspended until ${new Date(u.bannedUntil).toLocaleString()}`);
+    }
     db.users.update(u._id, { isOnline: true });
     return auth.issue({ ...u, isOnline: true });
   },
