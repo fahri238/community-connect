@@ -82,6 +82,7 @@ export default function AppLayout() {
             <>
               <p className="mt-5 mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">Moderation</p>
               <NavItem to="/moderator" icon={Shield} label="Mod dashboard" active={pathname === "/moderator"} />
+              <NavItem to="/moderator/reports" icon={Flag} label="Reports" active={pathname.startsWith("/moderator/reports")} badge={reportsApi.open().length} />
               <NavItem to="/moderator/logs" icon={ShieldCheck} label="Activity logs" active={pathname.startsWith("/moderator/logs")} />
             </>
           )}
