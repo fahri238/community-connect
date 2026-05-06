@@ -85,7 +85,7 @@ export default function ModeratorDashboard() {
                     <p className="text-sm font-medium">{u.username}</p>
                     <RoleBadge role={u.role} />
                   </div>
-                  <p className="text-xs text-muted-foreground">Until {new Date(u.mutedUntil!).toLocaleTimeString()}</p>
+                  <p className="text-xs text-muted-foreground">In {Object.values(u.roomMutes ?? {}).filter((t) => t > now).length} room(s)</p>
                 </div>
               ))}
             </div>
