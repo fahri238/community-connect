@@ -7,7 +7,8 @@ import { RoleBadge } from "@/components/RoleBadge";
 export default function ModeratorDashboard() {
   const logs = modApi.logs().slice(0, 8);
   const rooms = roomsApi.list();
-  const muted = usersApi.list().filter((u) => u.mutedUntil && u.mutedUntil > Date.now());
+  const now = Date.now();
+  const muted = usersApi.list().filter((u) => Object.values(u.roomMutes ?? {}).some((t) => t > now));
   const openReports = reportsApi.open();
 
   return (
