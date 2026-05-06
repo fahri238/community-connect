@@ -77,6 +77,20 @@ export default function ChatRoom() {
         setMembers(roomsApi.members(roomId));
       }
     });
+    const offMute = socket.on(EV.muteUser, (p: any) => {
+      if (p.roomId !== roomId) return;
+      setMembers(roomsApi.members(roomId));
+      if (p.userId === user._id) {
+        toast({
+          title: p.unmute ? "You were unmuted" : "You were muted",
+          description: p.unmute ? "You can chat again here." : "A moderator muted you in this room.",
+          variant: p.unmute ? undefined : "destructive",
+        });
+        refresh();
+        // trigger auth refresh so muted state propagates
+        window.dispatchEvent(new Event("auth:refresh"));
+      }
+    });
 
     const interval = window.setInterval(() => {
       setTypingUsers((t) => {
