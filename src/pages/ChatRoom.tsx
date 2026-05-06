@@ -155,10 +155,19 @@ export default function ChatRoom() {
 
   const onMute = (target: UserDoc) => {
     if (!user) return;
-    usersApi.mute(target._id, 10);
-    modApi.log(user._id, "mute", { targetUserId: target._id, roomId, reason: "10 minute mute" });
-    socket.emit(EV.muteUser, { userId: target._id, roomId });
-    toast({ title: "User muted", description: `${target.username} muted for 10 minutes.` });
+    const alreadyMuted = !!(target.roomMutes && target.roomMutes[roomId] && target.roomMutes[roomId] > Date.now());
+    if (alreadyMuted) {
+      usersApi.unmute(target._id, roomId);
+      modApi.log(user._id, "unmute", { targetUserId: target._id, roomId, reason: "Unmuted in this room" });
+      socket.emit(EV.muteUser, { userId: target._id, roomId, unmute: true });
+      toast({ title: "User unmuted", description: `${target.username} can chat again in this room.` });
+    } else {
+      usersApi.mute(target._id, roomId, 10);
+      modApi.log(user._id, "mute", { targetUserId: target._id, roomId, reason: "10 minute mute in this room" });
+      socket.emit(EV.muteUser, { userId: target._id, roomId });
+      toast({ title: "User muted", description: `${target.username} muted for 10 min in this room.` });
+    }
+    setMembers(roomsApi.members(roomId));
   };
 
   const onKick = (target: UserDoc) => {
