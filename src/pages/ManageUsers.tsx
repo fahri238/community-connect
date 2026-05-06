@@ -7,7 +7,7 @@ import { RoleBadge } from "@/components/RoleBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Ban, Search, ShieldOff, Trash2, VolumeX } from "lucide-react";
+import { Ban, Search, ShieldOff, Trash2 } from "lucide-react";
 
 export default function ManageUsers() {
   const { user } = useAuth();
