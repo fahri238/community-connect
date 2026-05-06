@@ -37,7 +37,7 @@ export default function ChatRoom() {
   const typingTimer = useRef<number | null>(null);
 
   const isMod = user?.role === "admin" || user?.role === "moderator";
-  const muted = user?.mutedUntil && user.mutedUntil > Date.now();
+  const muted = !!(user?.roomMutes && user.roomMutes[roomId] && user.roomMutes[roomId] > Date.now());
 
   const refresh = () => {
     setMessages(messagesApi.byRoom(roomId));
@@ -77,6 +77,20 @@ export default function ChatRoom() {
         setMembers(roomsApi.members(roomId));
       }
     });
+    const offMute = socket.on(EV.muteUser, (p: any) => {
+      if (p.roomId !== roomId) return;
+      setMembers(roomsApi.members(roomId));
+      if (p.userId === user._id) {
+        toast({
+          title: p.unmute ? "You were unmuted" : "You were muted",
+          description: p.unmute ? "You can chat again here." : "A moderator muted you in this room.",
+          variant: p.unmute ? undefined : "destructive",
+        });
+        refresh();
+        // trigger auth refresh so muted state propagates
+        window.dispatchEvent(new Event("auth:refresh"));
+      }
+    });
 
     const interval = window.setInterval(() => {
       setTypingUsers((t) => {
@@ -88,7 +102,7 @@ export default function ChatRoom() {
     }, 1000);
 
     return () => {
-      offRecv(); offDel(); offJoined(); offLeft(); offTyping(); offStop(); offKick();
+      offRecv(); offDel(); offJoined(); offLeft(); offTyping(); offStop(); offKick(); offMute();
       window.clearInterval(interval);
     };
   }, [roomId, user, room, navigate, toast]);
@@ -155,10 +169,19 @@ export default function ChatRoom() {
 
   const onMute = (target: UserDoc) => {
     if (!user) return;
-    usersApi.mute(target._id, 10);
-    modApi.log(user._id, "mute", { targetUserId: target._id, roomId, reason: "10 minute mute" });
-    socket.emit(EV.muteUser, { userId: target._id, roomId });
-    toast({ title: "User muted", description: `${target.username} muted for 10 minutes.` });
+    const alreadyMuted = !!(target.roomMutes && target.roomMutes[roomId] && target.roomMutes[roomId] > Date.now());
+    if (alreadyMuted) {
+      usersApi.unmute(target._id, roomId);
+      modApi.log(user._id, "unmute", { targetUserId: target._id, roomId, reason: "Unmuted in this room" });
+      socket.emit(EV.muteUser, { userId: target._id, roomId, unmute: true });
+      toast({ title: "User unmuted", description: `${target.username} can chat again in this room.` });
+    } else {
+      usersApi.mute(target._id, roomId, 10);
+      modApi.log(user._id, "mute", { targetUserId: target._id, roomId, reason: "10 minute mute in this room" });
+      socket.emit(EV.muteUser, { userId: target._id, roomId });
+      toast({ title: "User muted", description: `${target.username} muted for 10 min in this room.` });
+    }
+    setMembers(roomsApi.members(roomId));
   };
 
   const onKick = (target: UserDoc) => {
@@ -314,8 +337,8 @@ export default function ChatRoom() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Members — {members.length}</p>
         </div>
         <div className="flex-1 overflow-y-auto p-3 space-y-4">
-          <MemberGroup label={`Online — ${onlineMembers.length}`} users={onlineMembers} isMod={isMod} currentId={user!._id} onMute={onMute} onKick={onKick} />
-          <MemberGroup label={`Offline — ${offlineMembers.length}`} users={offlineMembers} isMod={isMod} currentId={user!._id} onMute={onMute} onKick={onKick} dimmed />
+          <MemberGroup label={`Online — ${onlineMembers.length}`} users={onlineMembers} isMod={isMod} currentId={user!._id} roomId={roomId} onMute={onMute} onKick={onKick} />
+          <MemberGroup label={`Offline — ${offlineMembers.length}`} users={offlineMembers} isMod={isMod} currentId={user!._id} roomId={roomId} onMute={onMute} onKick={onKick} dimmed />
         </div>
       </aside>
 
@@ -350,34 +373,50 @@ export default function ChatRoom() {
   );
 }
 
-function MemberGroup({ label, users, isMod, currentId, onMute, onKick, dimmed }: {
-  label: string; users: UserDoc[]; isMod: boolean; currentId: string;
+function MemberGroup({ label, users, isMod, currentId, roomId, onMute, onKick, dimmed }: {
+  label: string; users: UserDoc[]; isMod: boolean; currentId: string; roomId: string;
   onMute: (u: UserDoc) => void; onKick: (u: UserDoc) => void; dimmed?: boolean;
 }) {
   if (users.length === 0) return null;
+  const now = Date.now();
   return (
     <div>
       <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
       <div className="space-y-0.5">
-        {users.map((u) => (
-          <div key={u._id} className={cn("group flex items-center gap-2 rounded-md p-1.5 hover:bg-muted/60", dimmed && "opacity-60")}>
-            <Avatar name={u.username} size="sm" online={u.isOnline} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">{u.username}</p>
-              <RoleBadge role={u.role} />
-            </div>
-            {isMod && u._id !== currentId && u.role !== "admin" && (
-              <div className="opacity-0 group-hover:opacity-100 flex gap-0.5">
-                <button onClick={() => onMute(u)} title="Mute 10 min" className="rounded p-1 hover:bg-warning/10 hover:text-warning">
-                  <VolumeX className="h-3.5 w-3.5" />
-                </button>
-                <button onClick={() => onKick(u)} title="Kick" className="rounded p-1 hover:bg-destructive/10 hover:text-destructive">
-                  <UserMinus className="h-3.5 w-3.5" />
-                </button>
+        {users.map((u) => {
+          const mutedHere = !!(u.roomMutes && u.roomMutes[roomId] && u.roomMutes[roomId] > now);
+          return (
+            <div key={u._id} className={cn("group flex items-center gap-2 rounded-md p-1.5 hover:bg-muted/60", dimmed && "opacity-60")}>
+              <Avatar name={u.username} size="sm" online={u.isOnline} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm">{u.username}</p>
+                <div className="flex items-center gap-1.5">
+                  <RoleBadge role={u.role} />
+                  {mutedHere && <span className="text-[9px] font-semibold uppercase text-warning">Muted</span>}
+                </div>
               </div>
-            )}
-          </div>
-        ))}
+              {isMod && u._id !== currentId && u.role !== "admin" && (
+                <div className="opacity-0 group-hover:opacity-100 flex gap-0.5">
+                  <button
+                    onClick={() => onMute(u)}
+                    title={mutedHere ? "Unmute in this room" : "Mute 10 min in this room"}
+                    className={cn(
+                      "rounded p-1",
+                      mutedHere
+                        ? "bg-warning/15 text-warning hover:bg-warning/25"
+                        : "hover:bg-warning/10 hover:text-warning",
+                    )}
+                  >
+                    <VolumeX className="h-3.5 w-3.5" />
+                  </button>
+                  <button onClick={() => onKick(u)} title="Kick" className="rounded p-1 hover:bg-destructive/10 hover:text-destructive">
+                    <UserMinus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

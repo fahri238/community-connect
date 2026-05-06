@@ -7,16 +7,16 @@ import { RoleBadge } from "@/components/RoleBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Ban, Search, ShieldOff, Trash2, VolumeX } from "lucide-react";
+import { Ban, Search, ShieldOff, Trash2 } from "lucide-react";
 
 export default function ManageUsers() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const [query, setQuery] = useState("");
   const refresh = () => setTick((t) => t + 1);
   if (!user) return null;
-  const users = useMemo(() => usersApi.search(query), [query]);
+  const users = useMemo(() => usersApi.search(query), [query, tick]);
 
   const setRole = (id: string, role: Role) => {
     const target = usersApi.get(id);
@@ -55,18 +55,9 @@ export default function ManageUsers() {
     refresh();
   };
 
-  const toggleMute = (id: string) => {
-    const target = usersApi.get(id);
-    if (!target) return;
-    const isMuted = !!(target.mutedUntil && target.mutedUntil > Date.now());
-    if (isMuted) {
-      usersApi.unmute(id);
-      modApi.log(user._id, "unmute", { targetUserId: id });
-    } else {
-      usersApi.mute(id, 30);
-      modApi.log(user._id, "mute", { targetUserId: id, reason: "30 min mute" });
-    }
-    refresh();
+  const mutedRoomCount = (u: { roomMutes?: Record<string, number> }) => {
+    const now = Date.now();
+    return Object.values(u.roomMutes ?? {}).filter((t) => t > now).length;
   };
 
   return (
@@ -93,7 +84,7 @@ export default function ManageUsers() {
           <tbody>
             {users.map((u) => {
               const isBanned = !!(u.bannedUntil && u.bannedUntil > Date.now());
-              const isMuted = !!(u.mutedUntil && u.mutedUntil > Date.now());
+              const mutedRooms = mutedRoomCount(u);
               return (
                 <tr key={u._id} className="border-t border-border">
                   <td className="px-4 py-3">
@@ -109,7 +100,7 @@ export default function ManageUsers() {
                       {u.isOnline ? "● Online" : "○ Offline"}
                     </p>
                     {isBanned && <p className="text-xs text-destructive">Banned · {new Date(u.bannedUntil!).toLocaleString()}</p>}
-                    {isMuted && <p className="text-xs text-warning">Muted · {new Date(u.mutedUntil!).toLocaleTimeString()}</p>}
+                    {mutedRooms > 0 && <p className="text-xs text-warning">Muted in {mutedRooms} room{mutedRooms > 1 ? "s" : ""}</p>}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
@@ -123,9 +114,6 @@ export default function ManageUsers() {
                         <option value="moderator">moderator</option>
                         <option value="admin">admin</option>
                       </select>
-                      <Button variant="ghost" size="sm" onClick={() => toggleMute(u._id)} disabled={u._id === user._id} title={isMuted ? "Unmute" : "Mute 30 min"} className={isMuted ? "text-warning" : ""}>
-                        <VolumeX className="h-4 w-4" />
-                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => toggleBan(u._id)} disabled={u._id === user._id} title={isBanned ? "Unban" : "Suspend"} className={isBanned ? "text-success" : "text-warning"}>
                         {isBanned ? <ShieldOff className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
                       </Button>

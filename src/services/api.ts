@@ -62,9 +62,24 @@ export const usersApi = {
     db.users.remove(id);
   },
   setRole: (id: string, role: Role) => db.users.update(id, { role }),
-  mute: (id: string, minutes: number) =>
-    db.users.update(id, { mutedUntil: Date.now() + minutes * 60 * 1000 }),
-  unmute: (id: string) => db.users.update(id, { mutedUntil: null }),
+  mute: (id: string, roomId: string, minutes: number) => {
+    const u = db.users.findById(id);
+    if (!u) return;
+    const next = { ...(u.roomMutes ?? {}), [roomId]: Date.now() + minutes * 60 * 1000 };
+    db.users.update(id, { roomMutes: next });
+  },
+  unmute: (id: string, roomId: string) => {
+    const u = db.users.findById(id);
+    if (!u) return;
+    const next = { ...(u.roomMutes ?? {}) };
+    delete next[roomId];
+    db.users.update(id, { roomMutes: next });
+  },
+  isMutedInRoom: (user: UserDoc | null | undefined, roomId: string) => {
+    if (!user?.roomMutes) return false;
+    const until = user.roomMutes[roomId];
+    return !!until && until > Date.now();
+  },
   ban: (id: string, hours: number) =>
     db.users.update(id, { bannedUntil: Date.now() + hours * 60 * 60 * 1000, isOnline: false }),
   unban: (id: string) => db.users.update(id, { bannedUntil: null }),

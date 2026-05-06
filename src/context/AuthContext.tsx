@@ -25,6 +25,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh();
     setLoading(false);
+    const handler = () => refresh();
+    window.addEventListener("auth:refresh", handler);
+    return () => window.removeEventListener("auth:refresh", handler);
   }, [refresh]);
 
   const value = useMemo<AuthCtx>(() => ({
