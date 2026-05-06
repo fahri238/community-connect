@@ -84,7 +84,7 @@ export default function ManageUsers() {
           <tbody>
             {users.map((u) => {
               const isBanned = !!(u.bannedUntil && u.bannedUntil > Date.now());
-              const isMuted = !!(u.mutedUntil && u.mutedUntil > Date.now());
+              const mutedRooms = mutedRoomCount(u);
               return (
                 <tr key={u._id} className="border-t border-border">
                   <td className="px-4 py-3">
