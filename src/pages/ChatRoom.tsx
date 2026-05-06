@@ -102,7 +102,7 @@ export default function ChatRoom() {
     }, 1000);
 
     return () => {
-      offRecv(); offDel(); offJoined(); offLeft(); offTyping(); offStop(); offKick();
+      offRecv(); offDel(); offJoined(); offLeft(); offTyping(); offStop(); offKick(); offMute();
       window.clearInterval(interval);
     };
   }, [roomId, user, room, navigate, toast]);
