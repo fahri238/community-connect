@@ -359,34 +359,50 @@ export default function ChatRoom() {
   );
 }
 
-function MemberGroup({ label, users, isMod, currentId, onMute, onKick, dimmed }: {
-  label: string; users: UserDoc[]; isMod: boolean; currentId: string;
+function MemberGroup({ label, users, isMod, currentId, roomId, onMute, onKick, dimmed }: {
+  label: string; users: UserDoc[]; isMod: boolean; currentId: string; roomId: string;
   onMute: (u: UserDoc) => void; onKick: (u: UserDoc) => void; dimmed?: boolean;
 }) {
   if (users.length === 0) return null;
+  const now = Date.now();
   return (
     <div>
       <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
       <div className="space-y-0.5">
-        {users.map((u) => (
-          <div key={u._id} className={cn("group flex items-center gap-2 rounded-md p-1.5 hover:bg-muted/60", dimmed && "opacity-60")}>
-            <Avatar name={u.username} size="sm" online={u.isOnline} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">{u.username}</p>
-              <RoleBadge role={u.role} />
-            </div>
-            {isMod && u._id !== currentId && u.role !== "admin" && (
-              <div className="opacity-0 group-hover:opacity-100 flex gap-0.5">
-                <button onClick={() => onMute(u)} title="Mute 10 min" className="rounded p-1 hover:bg-warning/10 hover:text-warning">
-                  <VolumeX className="h-3.5 w-3.5" />
-                </button>
-                <button onClick={() => onKick(u)} title="Kick" className="rounded p-1 hover:bg-destructive/10 hover:text-destructive">
-                  <UserMinus className="h-3.5 w-3.5" />
-                </button>
+        {users.map((u) => {
+          const mutedHere = !!(u.roomMutes && u.roomMutes[roomId] && u.roomMutes[roomId] > now);
+          return (
+            <div key={u._id} className={cn("group flex items-center gap-2 rounded-md p-1.5 hover:bg-muted/60", dimmed && "opacity-60")}>
+              <Avatar name={u.username} size="sm" online={u.isOnline} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm">{u.username}</p>
+                <div className="flex items-center gap-1.5">
+                  <RoleBadge role={u.role} />
+                  {mutedHere && <span className="text-[9px] font-semibold uppercase text-warning">Muted</span>}
+                </div>
               </div>
-            )}
-          </div>
-        ))}
+              {isMod && u._id !== currentId && u.role !== "admin" && (
+                <div className="opacity-0 group-hover:opacity-100 flex gap-0.5">
+                  <button
+                    onClick={() => onMute(u)}
+                    title={mutedHere ? "Unmute in this room" : "Mute 10 min in this room"}
+                    className={cn(
+                      "rounded p-1",
+                      mutedHere
+                        ? "bg-warning/15 text-warning hover:bg-warning/25"
+                        : "hover:bg-warning/10 hover:text-warning",
+                    )}
+                  >
+                    <VolumeX className="h-3.5 w-3.5" />
+                  </button>
+                  <button onClick={() => onKick(u)} title="Kick" className="rounded p-1 hover:bg-destructive/10 hover:text-destructive">
+                    <UserMinus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
