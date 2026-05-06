@@ -100,7 +100,7 @@ export default function ManageUsers() {
                       {u.isOnline ? "● Online" : "○ Offline"}
                     </p>
                     {isBanned && <p className="text-xs text-destructive">Banned · {new Date(u.bannedUntil!).toLocaleString()}</p>}
-                    {isMuted && <p className="text-xs text-warning">Muted · {new Date(u.mutedUntil!).toLocaleTimeString()}</p>}
+                    {mutedRooms > 0 && <p className="text-xs text-warning">Muted in {mutedRooms} room{mutedRooms > 1 ? "s" : ""}</p>}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
@@ -114,9 +114,6 @@ export default function ManageUsers() {
                         <option value="moderator">moderator</option>
                         <option value="admin">admin</option>
                       </select>
-                      <Button variant="ghost" size="sm" onClick={() => toggleMute(u._id)} disabled={u._id === user._id} title={isMuted ? "Unmute" : "Mute 30 min"} className={isMuted ? "text-warning" : ""}>
-                        <VolumeX className="h-4 w-4" />
-                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => toggleBan(u._id)} disabled={u._id === user._id} title={isBanned ? "Unban" : "Suspend"} className={isBanned ? "text-success" : "text-warning"}>
                         {isBanned ? <ShieldOff className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
                       </Button>
