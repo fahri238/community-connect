@@ -37,7 +37,7 @@ export default function ChatRoom() {
   const typingTimer = useRef<number | null>(null);
 
   const isMod = user?.role === "admin" || user?.role === "moderator";
-  const muted = user?.mutedUntil && user.mutedUntil > Date.now();
+  const muted = !!(user?.roomMutes && user.roomMutes[roomId] && user.roomMutes[roomId] > Date.now());
 
   const refresh = () => {
     setMessages(messagesApi.byRoom(roomId));
