@@ -323,8 +323,8 @@ export default function ChatRoom() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Members — {members.length}</p>
         </div>
         <div className="flex-1 overflow-y-auto p-3 space-y-4">
-          <MemberGroup label={`Online — ${onlineMembers.length}`} users={onlineMembers} isMod={isMod} currentId={user!._id} onMute={onMute} onKick={onKick} />
-          <MemberGroup label={`Offline — ${offlineMembers.length}`} users={offlineMembers} isMod={isMod} currentId={user!._id} onMute={onMute} onKick={onKick} dimmed />
+          <MemberGroup label={`Online — ${onlineMembers.length}`} users={onlineMembers} isMod={isMod} currentId={user!._id} roomId={roomId} onMute={onMute} onKick={onKick} />
+          <MemberGroup label={`Offline — ${offlineMembers.length}`} users={offlineMembers} isMod={isMod} currentId={user!._id} roomId={roomId} onMute={onMute} onKick={onKick} dimmed />
         </div>
       </aside>
 
