@@ -11,7 +11,7 @@ export interface UserDoc {
   role: Role;
   avatar: string;
   isOnline: boolean;
-  mutedUntil?: number | null;
+  roomMutes?: Record<string, number>; // roomId -> mutedUntil timestamp
   bannedUntil?: number | null;
   createdAt: string;
 }
