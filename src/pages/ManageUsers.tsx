@@ -55,18 +55,9 @@ export default function ManageUsers() {
     refresh();
   };
 
-  const toggleMute = (id: string) => {
-    const target = usersApi.get(id);
-    if (!target) return;
-    const isMuted = !!(target.mutedUntil && target.mutedUntil > Date.now());
-    if (isMuted) {
-      usersApi.unmute(id);
-      modApi.log(user._id, "unmute", { targetUserId: id });
-    } else {
-      usersApi.mute(id, 30);
-      modApi.log(user._id, "mute", { targetUserId: id, reason: "30 min mute" });
-    }
-    refresh();
+  const mutedRoomCount = (u: { roomMutes?: Record<string, number> }) => {
+    const now = Date.now();
+    return Object.values(u.roomMutes ?? {}).filter((t) => t > now).length;
   };
 
   return (
