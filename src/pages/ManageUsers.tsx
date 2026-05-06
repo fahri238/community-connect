@@ -12,11 +12,11 @@ import { Ban, Search, ShieldOff, Trash2 } from "lucide-react";
 export default function ManageUsers() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const [query, setQuery] = useState("");
   const refresh = () => setTick((t) => t + 1);
   if (!user) return null;
-  const users = useMemo(() => usersApi.search(query), [query]);
+  const users = useMemo(() => usersApi.search(query), [query, tick]);
 
   const setRole = (id: string, role: Role) => {
     const target = usersApi.get(id);
