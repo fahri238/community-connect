@@ -4,7 +4,7 @@ import { Flag, Hash, LogOut, Search, Send, Trash2, UserMinus, VolumeX, X } from 
 import { useAuth } from "@/context/AuthContext";
 import { messagesApi, modApi, reportsApi, roomsApi, usersApi } from "@/services/api";
 import { EV, socket } from "@/socket/socket";
-import type { MessageDoc, UserDoc } from "@/data/mockDb";
+import type { MessageDoc, UserDoc, RoomDoc } from "@/data/mockDb";
 import { Avatar } from "@/components/Avatar";
 import { RoleBadge } from "@/components/RoleBadge";
 import { Button } from "@/components/ui/button";
@@ -23,8 +23,8 @@ export default function ChatRoom() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
-  const room = roomsApi.get(roomId);
 
+  const [room, setRoom] = useState<RoomDoc | null>(null);
   const [messages, setMessages] = useState<MessageDoc[]>([]);
   const [members, setMembers] = useState<UserDoc[]>([]);
   const [draft, setDraft] = useState("");
@@ -33,20 +33,41 @@ export default function ChatRoom() {
   const [isMember, setIsMember] = useState(false);
   const [reportTarget, setReportTarget] = useState<MessageDoc | null>(null);
   const [reportReason, setReportReason] = useState("");
+  const [loading, setLoading] = useState(true);
+
   const scrollerRef = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<number | null>(null);
 
   const isMod = user?.role === "admin" || user?.role === "moderator";
   const muted = !!(user?.roomMutes && user.roomMutes[roomId] && user.roomMutes[roomId] > Date.now());
 
-  const refresh = () => {
-    setMessages(messagesApi.byRoom(roomId));
-    setMembers(roomsApi.members(roomId));
-    if (user) setIsMember(roomsApi.isMember(roomId, user._id));
+  const refresh = async () => {
+    try {
+      const roomData = await roomsApi.get(roomId);
+      if (roomData) {
+        setRoom(roomData);
+        const [msgs, mems] = await Promise.all([
+          messagesApi.byRoom(roomId),
+          roomsApi.members(roomId),
+        ]);
+        setMessages(msgs);
+        setMembers(mems);
+        if (user) {
+          const memberStatus = await roomsApi.isMember(roomId, user._id);
+          setIsMember(memberStatus);
+        }
+      } else {
+        setRoom(null);
+      }
+    } catch (err) {
+      console.error("ChatRoom refresh error:", err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    if (!room || !user) return;
+    if (!user) return;
     refresh();
 
     const offRecv = socket.on(EV.receiveMessage, (m: MessageDoc) => {
@@ -55,11 +76,17 @@ export default function ChatRoom() {
     const offDel = socket.on(EV.messageDeleted, ({ messageId }: any) => {
       setMessages((prev) => prev.map((m) => m._id === messageId ? { ...m, deleted: true } : m));
     });
-    const offJoined = socket.on(EV.userJoined, (p: any) => {
-      if (p.roomId === roomId) setMembers(roomsApi.members(roomId));
+    const offJoined = socket.on(EV.userJoined, async (p: any) => {
+      if (p.roomId === roomId) {
+        const mems = await roomsApi.members(roomId);
+        setMembers(mems);
+      }
     });
-    const offLeft = socket.on(EV.userLeft, (p: any) => {
-      if (p.roomId === roomId) setMembers(roomsApi.members(roomId));
+    const offLeft = socket.on(EV.userLeft, async (p: any) => {
+      if (p.roomId === roomId) {
+        const mems = await roomsApi.members(roomId);
+        setMembers(mems);
+      }
     });
     const offTyping = socket.on(EV.typing, (p: any) => {
       if (p.roomId !== roomId || p.userId === user._id) return;
@@ -69,24 +96,26 @@ export default function ChatRoom() {
       if (p.roomId !== roomId) return;
       setTypingUsers((t) => { const c = { ...t }; delete c[p.username]; return c; });
     });
-    const offKick = socket.on(EV.kickUser, (p: any) => {
+    const offKick = socket.on(EV.kickUser, async (p: any) => {
       if (p.roomId === roomId && p.userId === user._id) {
         toast({ title: "You were removed", description: "A moderator removed you from this room.", variant: "destructive" });
         navigate("/dashboard");
       } else if (p.roomId === roomId) {
-        setMembers(roomsApi.members(roomId));
+        const mems = await roomsApi.members(roomId);
+        setMembers(mems);
       }
     });
-    const offMute = socket.on(EV.muteUser, (p: any) => {
+    const offMute = socket.on(EV.muteUser, async (p: any) => {
       if (p.roomId !== roomId) return;
-      setMembers(roomsApi.members(roomId));
+      const mems = await roomsApi.members(roomId);
+      setMembers(mems);
       if (p.userId === user._id) {
         toast({
           title: p.unmute ? "You were unmuted" : "You were muted",
           description: p.unmute ? "You can chat again here." : "A moderator muted you in this room.",
           variant: p.unmute ? undefined : "destructive",
         });
-        refresh();
+        await refresh();
         // trigger auth refresh so muted state propagates
         window.dispatchEvent(new Event("auth:refresh"));
       }
@@ -105,7 +134,7 @@ export default function ChatRoom() {
       offRecv(); offDel(); offJoined(); offLeft(); offTyping(); offStop(); offKick(); offMute();
       window.clearInterval(interval);
     };
-  }, [roomId, user, room, navigate, toast]);
+  }, [roomId, user, navigate, toast]);
 
   useEffect(() => {
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
@@ -116,6 +145,17 @@ export default function ChatRoom() {
     const s = search.toLowerCase();
     return messages.filter((m) => !m.deleted && m.message.toLowerCase().includes(s));
   }, [messages, search]);
+
+  if (loading) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-background min-h-screen">
+        <div className="text-center space-y-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
+          <p className="text-sm text-muted-foreground">Loading room...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!room) {
     return (
@@ -128,26 +168,35 @@ export default function ChatRoom() {
     );
   }
 
-  const onJoin = () => {
+  const onJoin = async () => {
     if (!user) return;
-    roomsApi.join(roomId, user._id);
-    socket.emit(EV.userJoined, { roomId, userId: user._id, username: user.username });
-    setIsMember(true);
-    setMembers(roomsApi.members(roomId));
-    toast({ title: "Joined", description: `Welcome to #${room.roomName}` });
+    try {
+      await roomsApi.join(roomId, user._id);
+      socket.emit(EV.userJoined, { roomId, userId: user._id, username: user.username });
+      setIsMember(true);
+      const mems = await roomsApi.members(roomId);
+      setMembers(mems);
+      toast({ title: "Joined", description: `Welcome to #${room.roomName}` });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    }
   };
 
-  const onSend = (e: React.FormEvent) => {
+  const onSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !draft.trim()) return;
     if (muted) {
       toast({ title: "You are muted", description: "You can't send messages right now.", variant: "destructive" });
       return;
     }
-    const msg = messagesApi.send(roomId, user._id, draft.trim());
-    socket.emit(EV.receiveMessage, msg);
-    socket.emit(EV.stopTyping, { roomId, userId: user._id, username: user.username });
-    setDraft("");
+    try {
+      const msg = await messagesApi.send(roomId, user._id, draft.trim());
+      socket.emit(EV.receiveMessage, msg);
+      socket.emit(EV.stopTyping, { roomId, userId: user._id, username: user.username });
+      setDraft("");
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    }
   };
 
   const onTyping = (v: string) => {
@@ -160,52 +209,74 @@ export default function ChatRoom() {
     }, 1500);
   };
 
-  const onDelete = (m: MessageDoc) => {
+  const onDelete = async (m: MessageDoc) => {
     if (!user || !isMod) return;
-    messagesApi.remove(m._id);
-    modApi.log(user._id, "delete_message", { targetUserId: m.senderId, roomId, reason: "Inappropriate content" });
-    socket.emit(EV.messageDeleted, { messageId: m._id, roomId });
+    try {
+      await messagesApi.remove(m._id);
+      await modApi.log(user._id, "delete_message", { targetUserId: m.senderId, roomId, reason: "Inappropriate content" });
+      socket.emit(EV.messageDeleted, { messageId: m._id, roomId });
+    } catch (err: any) {
+      toast({ title: "Error deleting message", description: err.message, variant: "destructive" });
+    }
   };
 
-  const onMute = (target: UserDoc) => {
+  const onMute = async (target: UserDoc) => {
     if (!user) return;
     const alreadyMuted = !!(target.roomMutes && target.roomMutes[roomId] && target.roomMutes[roomId] > Date.now());
-    if (alreadyMuted) {
-      usersApi.unmute(target._id, roomId);
-      modApi.log(user._id, "unmute", { targetUserId: target._id, roomId, reason: "Unmuted in this room" });
-      socket.emit(EV.muteUser, { userId: target._id, roomId, unmute: true });
-      toast({ title: "User unmuted", description: `${target.username} can chat again in this room.` });
-    } else {
-      usersApi.mute(target._id, roomId, 10);
-      modApi.log(user._id, "mute", { targetUserId: target._id, roomId, reason: "10 minute mute in this room" });
-      socket.emit(EV.muteUser, { userId: target._id, roomId });
-      toast({ title: "User muted", description: `${target.username} muted for 10 min in this room.` });
+    try {
+      if (alreadyMuted) {
+        await usersApi.unmute(target._id, roomId);
+        await modApi.log(user._id, "unmute", { targetUserId: target._id, roomId, reason: "Unmuted in this room" });
+        socket.emit(EV.muteUser, { userId: target._id, roomId, unmute: true });
+        toast({ title: "User unmuted", description: `${target.username} can chat again in this room.` });
+      } else {
+        await usersApi.mute(target._id, roomId, 10);
+        await modApi.log(user._id, "mute", { targetUserId: target._id, roomId, reason: "10 minute mute in this room" });
+        socket.emit(EV.muteUser, { userId: target._id, roomId });
+        toast({ title: "User muted", description: `${target.username} muted for 10 min in this room.` });
+      }
+      const mems = await roomsApi.members(roomId);
+      setMembers(mems);
+    } catch (err: any) {
+      toast({ title: "Action failed", description: err.message, variant: "destructive" });
     }
-    setMembers(roomsApi.members(roomId));
   };
 
-  const onKick = (target: UserDoc) => {
+  const onKick = async (target: UserDoc) => {
     if (!user) return;
-    roomsApi.leave(roomId, target._id);
-    modApi.log(user._id, "kick", { targetUserId: target._id, roomId, reason: "Kicked from room" });
-    socket.emit(EV.kickUser, { userId: target._id, roomId });
-    setMembers(roomsApi.members(roomId));
+    try {
+      await roomsApi.leave(roomId, target._id);
+      await modApi.log(user._id, "kick", { targetUserId: target._id, roomId, reason: "Kicked from room" });
+      socket.emit(EV.kickUser, { userId: target._id, roomId });
+      const mems = await roomsApi.members(roomId);
+      setMembers(mems);
+    } catch (err: any) {
+      toast({ title: "Kick failed", description: err.message, variant: "destructive" });
+    }
   };
 
-  const onLeave = () => {
+  const onLeave = async () => {
     if (!user) return;
-    roomsApi.leave(roomId, user._id);
-    socket.emit(EV.userLeft, { roomId, userId: user._id });
-    navigate("/dashboard");
+    try {
+      await roomsApi.leave(roomId, user._id);
+      socket.emit(EV.userLeft, { roomId, userId: user._id });
+      navigate("/dashboard");
+    } catch (err: any) {
+      toast({ title: "Failed to leave", description: err.message, variant: "destructive" });
+    }
   };
 
-  const submitReport = () => {
+  const submitReport = async () => {
     if (!user || !reportTarget || !reportReason.trim()) return;
-    reportsApi.create(reportTarget._id, roomId, user._id, reportTarget.senderId, reportReason.trim());
-    socket.emit(EV.reportMessage, { messageId: reportTarget._id, roomId });
-    toast({ title: "Reported", description: "Moderators will review the message." });
-    setReportTarget(null);
-    setReportReason("");
+    try {
+      await reportsApi.create(reportTarget._id, roomId, user._id, reportTarget.senderId, reportReason.trim());
+      socket.emit(EV.reportMessage, { messageId: reportTarget._id, roomId });
+      toast({ title: "Reported", description: "Moderators will review the message." });
+      setReportTarget(null);
+      setReportReason("");
+    } catch (err: any) {
+      toast({ title: "Report failed", description: err.message, variant: "destructive" });
+    }
   };
 
   const onlineMembers = members.filter((m) => m.isOnline);
@@ -253,7 +324,7 @@ export default function ChatRoom() {
             </p>
           )}
           {visibleMessages.map((m) => {
-            const sender = usersApi.get(m.senderId);
+            const sender = members.find((u) => u._id === m.senderId);
             const mine = m.senderId === user?._id;
             return (
               <div key={m._id} className={cn("group flex animate-fade-in items-start gap-3", mine && "flex-row-reverse")}>
@@ -349,7 +420,7 @@ export default function ChatRoom() {
           </DialogHeader>
           {reportTarget && (
             <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
-              <p className="text-xs text-muted-foreground">{usersApi.get(reportTarget.senderId)?.username}</p>
+              <p className="text-xs text-muted-foreground">{members.find((u) => u._id === reportTarget.senderId)?.username}</p>
               <p className="mt-1">{reportTarget.message}</p>
             </div>
           )}

@@ -1,64 +1,110 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { modApi, usersApi } from "@/services/api";
-import type { Role } from "@/data/mockDb";
+import type { Role, UserDoc } from "@/data/mockDb";
 import { Avatar } from "@/components/Avatar";
 import { RoleBadge } from "@/components/RoleBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Ban, Search, ShieldOff, Trash2 } from "lucide-react";
+import { socket, EV } from "@/socket/socket";
 
 export default function ManageUsers() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [tick, setTick] = useState(0);
   const [query, setQuery] = useState("");
-  const refresh = () => setTick((t) => t + 1);
-  if (!user) return null;
-  const users = useMemo(() => usersApi.search(query), [query, tick]);
+  const [users, setUsers] = useState<UserDoc[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const setRole = (id: string, role: Role) => {
-    const target = usersApi.get(id);
-    if (!target) return;
-    const wasMod = target.role === "moderator";
-    usersApi.setRole(id, role);
-    const action = role === "moderator" ? "appoint_mod" : wasMod ? "remove_mod" : "appoint_mod";
-    modApi.log(user._id, action, { targetUserId: id, reason: `Role → ${role}` });
-    toast({ title: "Role updated", description: `${target.username} is now ${role}` });
-    refresh();
+  const refresh = () => setTick((t) => t + 1);
+
+  useEffect(() => {
+    if (!user) return;
+    const fetchUsers = async () => {
+      try {
+        const data = await usersApi.search(query);
+        setUsers(data);
+      } catch (err) {
+        console.error("Failed to fetch users:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchUsers();
+  }, [query, tick, user]);
+
+  if (!user) return null;
+
+  const setRole = async (id: string, role: Role) => {
+    try {
+      const target = await usersApi.get(id);
+      if (!target) return;
+      const wasMod = target.role === "moderator";
+      await usersApi.setRole(id, role);
+      const action = role === "moderator" ? "appoint_mod" : wasMod ? "remove_mod" : "appoint_mod";
+      await modApi.log(user._id, action, { targetUserId: id, reason: `Role → ${role}` });
+      toast({ title: "Role updated", description: `${target.username} is now ${role}` });
+      socket.emit("role_changed", { userId: id, newRole: role });
+      refresh();
+    } catch (err: any) {
+      toast({ title: "Role update failed", description: err.message, variant: "destructive" });
+    }
   };
 
-  const remove = (id: string) => {
+  const remove = async (id: string) => {
     if (id === user._id) return;
     if (!confirm("Delete this user permanently?")) return;
-    usersApi.remove(id);
-    refresh();
+    try {
+      await usersApi.remove(id);
+      toast({ title: "User removed", description: "Successfully deleted user." });
+      refresh();
+    } catch (err: any) {
+      toast({ title: "Failed to remove user", description: err.message, variant: "destructive" });
+    }
   };
 
-  const toggleBan = (id: string) => {
-    const target = usersApi.get(id);
-    if (!target) return;
-    const isBanned = !!(target.bannedUntil && target.bannedUntil > Date.now());
-    if (isBanned) {
-      usersApi.unban(id);
-      modApi.log(user._id, "unban_user", { targetUserId: id, reason: "Suspension lifted" });
-      toast({ title: "User unbanned", description: target.username });
-    } else {
-      const hoursStr = prompt("Suspend for how many hours?", "24");
-      const hours = Number(hoursStr);
-      if (!hours || hours <= 0) return;
-      usersApi.ban(id, hours);
-      modApi.log(user._id, "ban_user", { targetUserId: id, reason: `Suspended ${hours}h` });
-      toast({ title: "User suspended", description: `${target.username} banned for ${hours}h`, variant: "destructive" });
+  const toggleBan = async (id: string) => {
+    try {
+      const target = await usersApi.get(id);
+      if (!target) return;
+      const isBanned = !!(target.bannedUntil && target.bannedUntil > Date.now());
+      if (isBanned) {
+        await usersApi.unban(id);
+        await modApi.log(user._id, "unban_user", { targetUserId: id, reason: "Suspension lifted" });
+        toast({ title: "User unbanned", description: target.username });
+        socket.emit(EV.banUser, { userId: id, unban: true });
+      } else {
+        const hoursStr = prompt("Suspend for how many hours?", "24");
+        const hours = Number(hoursStr);
+        if (!hours || hours <= 0) return;
+        await usersApi.ban(id, hours);
+        await modApi.log(user._id, "ban_user", { targetUserId: id, reason: `Suspended ${hours}h` });
+        toast({ title: "User suspended", description: `${target.username} banned for ${hours}h`, variant: "destructive" });
+        socket.emit(EV.banUser, { userId: id });
+      }
+      refresh();
+    } catch (err: any) {
+      toast({ title: "Ban toggle failed", description: err.message, variant: "destructive" });
     }
-    refresh();
   };
 
   const mutedRoomCount = (u: { roomMutes?: Record<string, number> }) => {
     const now = Date.now();
     return Object.values(u.roomMutes ?? {}).filter((t) => t > now).length;
   };
+
+  if (loading && users.length === 0) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-gradient-surface min-h-screen">
+        <div className="text-center space-y-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
+          <p className="text-sm text-muted-foreground">Loading users...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 overflow-y-auto p-6 lg:p-10 bg-gradient-surface">

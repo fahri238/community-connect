@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Hash, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -9,20 +9,56 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { socket, EV } from "@/socket/socket";
 import { useToast } from "@/hooks/use-toast";
+import type { RoomDoc, MessageDoc, UserDoc } from "@/data/mockDb";
 
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [query, setQuery] = useState("");
-  const [, setTick] = useState(0);
-  const refresh = () => setTick((t) => t + 1);
-  if (!user) return null;
+  const [loading, setLoading] = useState(true);
+  const [myRooms, setMyRooms] = useState<RoomDoc[]>([]);
+  const [available, setAvailable] = useState<RoomDoc[]>([]);
+  const [recent, setRecent] = useState<MessageDoc[]>([]);
+  const [online, setOnline] = useState<UserDoc[]>([]);
 
-  const myRooms = roomsApi.forUser(user._id);
-  const available = roomsApi.available(user._id);
-  const recent = messagesApi.recentForUser(user._id, 6);
-  const online = usersApi.online();
+  const refresh = async () => {
+    if (!user) return;
+    try {
+      const [roomsForUser, availRooms, recentMsgs, onlineUsers] = await Promise.all([
+        roomsApi.forUser(user._id),
+        roomsApi.available(user._id),
+        messagesApi.recentForUser(user._id, 6),
+        usersApi.online(),
+      ]);
+      setMyRooms(roomsForUser);
+      setAvailable(availRooms);
+      setRecent(recentMsgs);
+      setOnline(onlineUsers);
+    } catch (err) {
+      console.error("Dashboard refresh error:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    refresh();
+
+    // Listen to real-time events to update the dashboard dynamically
+    const offJoin = socket.on(EV.userJoined, refresh);
+    const offLeft = socket.on(EV.userLeft, refresh);
+    const offPresence = socket.on(EV.presence, refresh);
+    const offMsg = socket.on(EV.receiveMessage, refresh);
+
+    return () => {
+      offJoin();
+      offLeft();
+      offPresence();
+      offMsg();
+    };
+  }, [user]);
 
   const filteredMine = useMemo(
     () => myRooms.filter((r) => r.roomName.toLowerCase().includes(query.toLowerCase()) || r.description.toLowerCase().includes(query.toLowerCase())),
@@ -33,13 +69,30 @@ export default function Dashboard() {
     [available, query],
   );
 
-  const onJoin = (roomId: string, name: string) => {
-    roomsApi.join(roomId, user._id);
-    socket.emit(EV.userJoined, { roomId, userId: user._id, username: user.username });
-    toast({ title: "Joined", description: `Welcome to #${name}` });
-    refresh();
-    navigate(`/rooms/${roomId}`);
+  if (!user) return null;
+
+  const onJoin = async (roomId: string, name: string) => {
+    try {
+      await roomsApi.join(roomId, user._id);
+      socket.emit(EV.userJoined, { roomId, userId: user._id, username: user.username });
+      toast({ title: "Joined", description: `Welcome to #${name}` });
+      await refresh();
+      navigate(`/rooms/${roomId}`);
+    } catch (err: any) {
+      toast({ title: "Error joining room", description: err.message, variant: "destructive" });
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-gradient-surface min-h-screen">
+        <div className="text-center space-y-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
+          <p className="text-sm text-muted-foreground">Loading dashboard...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 overflow-y-auto p-6 lg:p-10 bg-gradient-surface">
@@ -126,15 +179,13 @@ export default function Dashboard() {
         <section className="lg:col-span-3 rounded-2xl border border-border bg-card p-6 shadow-elegant">
           <h2 className="mb-4 text-lg font-semibold">Recent messages</h2>
           <div className="space-y-3">
-            {recent.map((m) => {
-              const sender = usersApi.get(m.senderId);
-              const room = roomsApi.get(m.roomId);
+            {recent.map((m: any) => {
               return (
                 <Link key={m._id} to={`/rooms/${m.roomId}`} className="flex items-start gap-3 rounded-lg p-2 hover:bg-muted/60">
-                  <Avatar name={sender?.username ?? "?"} size="sm" />
+                  <Avatar name={m.senderName ?? "?"} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-muted-foreground">
-                      <span className="font-semibold text-foreground">{sender?.username}</span> in <span className="text-primary">#{room?.roomName}</span>
+                      <span className="font-semibold text-foreground">{m.senderName ?? "Unknown"}</span> in <span className="text-primary">#{m.roomName ?? "room"}</span>
                     </p>
                     <p className="truncate text-sm">{m.message}</p>
                   </div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { modApi, roomsApi } from "@/services/api";
 import { Button } from "@/components/ui/button";
@@ -12,31 +12,59 @@ import type { RoomDoc } from "@/data/mockDb";
 export default function ManageRooms() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
+  const [rooms, setRooms] = useState<RoomDoc[]>([]);
+  const [loading, setLoading] = useState(true);
   const refresh = () => setTick((t) => t + 1);
+
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
   const [editing, setEditing] = useState<RoomDoc | null>(null);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
-  if (!user) return null;
-  const rooms = roomsApi.list();
 
-  const create = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!user) return;
+    const fetchRooms = async () => {
+      try {
+        const list = await roomsApi.list();
+        setRooms(list);
+      } catch (err) {
+        console.error("Failed to load rooms:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchRooms();
+  }, [tick, user]);
+
+  if (!user) return null;
+
+  const create = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const room = roomsApi.create(name.trim().toLowerCase().replace(/\s+/g, "-"), desc.trim(), user._id);
-    modApi.log(user._id, "create_room", { roomId: room._id, reason: `Created #${room.roomName}` });
-    setName(""); setDesc("");
-    toast({ title: "Room created", description: `#${room.roomName} is live.` });
-    refresh();
+    try {
+      const generatedName = name.trim().toLowerCase().replace(/\s+/g, "-");
+      const room = await roomsApi.create(generatedName, desc.trim(), user._id);
+      await modApi.log(user._id, "create_room", { roomId: room._id, reason: `Created #${room.roomName}` });
+      setName(""); setDesc("");
+      toast({ title: "Room created", description: `#${room.roomName} is live.` });
+      refresh();
+    } catch (err: any) {
+      toast({ title: "Failed to create room", description: err.message, variant: "destructive" });
+    }
   };
 
-  const remove = (id: string) => {
+  const remove = async (id: string) => {
     if (!confirm("Delete this room and all its messages from membership lists?")) return;
-    roomsApi.remove(id);
-    modApi.log(user._id, "delete_room", { roomId: id, reason: "Room deleted" });
-    refresh();
+    try {
+      await roomsApi.remove(id);
+      await modApi.log(user._id, "delete_room", { roomId: id, reason: "Room deleted" });
+      toast({ title: "Room deleted", description: "Successfully removed the room." });
+      refresh();
+    } catch (err: any) {
+      toast({ title: "Failed to delete room", description: err.message, variant: "destructive" });
+    }
   };
 
   const startEdit = (r: RoomDoc) => {
@@ -45,15 +73,30 @@ export default function ManageRooms() {
     setEditDesc(r.description);
   };
 
-  const saveEdit = () => {
+  const saveEdit = async () => {
     if (!editing || !editName.trim()) return;
-    const newName = editName.trim().toLowerCase().replace(/\s+/g, "-");
-    roomsApi.update(editing._id, { roomName: newName, description: editDesc.trim() });
-    modApi.log(user._id, "edit_room", { roomId: editing._id, reason: `Renamed to #${newName}` });
-    toast({ title: "Room updated", description: `#${newName}` });
-    setEditing(null);
-    refresh();
+    try {
+      const newName = editName.trim().toLowerCase().replace(/\s+/g, "-");
+      await roomsApi.update(editing._id, { roomName: newName, description: editDesc.trim() });
+      await modApi.log(user._id, "edit_room", { roomId: editing._id, reason: `Renamed to #${newName}` });
+      toast({ title: "Room updated", description: `#${newName}` });
+      setEditing(null);
+      refresh();
+    } catch (err: any) {
+      toast({ title: "Failed to update room", description: err.message, variant: "destructive" });
+    }
   };
+
+  if (loading && rooms.length === 0) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-gradient-surface min-h-screen">
+        <div className="text-center space-y-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
+          <p className="text-sm text-muted-foreground">Loading rooms...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 overflow-y-auto p-6 lg:p-10 bg-gradient-surface">

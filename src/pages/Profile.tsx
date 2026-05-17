@@ -12,13 +12,19 @@ export default function Profile() {
   const { user, refresh } = useAuth();
   const { toast } = useToast();
   const [username, setUsername] = useState(user?.username ?? "");
-  const [email, setEmail] = useState(user?.email ?? "");
+  const [email] = useState(user?.email ?? "");
+
   if (!user) return null;
 
-  const onSave = () => {
-    usersApi.update(user._id, { username: username.trim(), email: email.trim() });
-    refresh();
-    toast({ title: "Profile updated" });
+  const onSave = async () => {
+    if (!username.trim()) return;
+    try {
+      await usersApi.update(user._id, { username: username.trim() });
+      await refresh();
+      toast({ title: "Profile updated" });
+    } catch (err: any) {
+      toast({ title: "Failed to update profile", description: err.message, variant: "destructive" });
+    }
   };
 
   return (
@@ -39,8 +45,9 @@ export default function Profile() {
             <Input id="u" value={username} onChange={(e) => setUsername(e.target.value)} maxLength={24} />
           </div>
           <div>
-            <Label htmlFor="e">Email</Label>
-            <Input id="e" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Label htmlFor="e">Email Address</Label>
+            <Input id="e" type="email" value={email} disabled className="bg-muted text-muted-foreground cursor-not-allowed" />
+            <p className="text-[11px] text-muted-foreground mt-1">Email address cannot be changed.</p>
           </div>
           <Button onClick={onSave} className="bg-gradient-primary hover:opacity-90">Save changes</Button>
         </div>
