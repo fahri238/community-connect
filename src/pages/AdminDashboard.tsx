@@ -1,26 +1,63 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Crown, Hash, MessageCircle, Users } from "lucide-react";
 import { messagesApi, roomsApi, usersApi } from "@/services/api";
 
 export default function AdminDashboard() {
-  const users = usersApi.list();
-  const rooms = roomsApi.list();
-  const totalMsgs = messagesApi.total();
-  const admins = users.filter((u) => u.role === "admin").length;
-  const mods = users.filter((u) => u.role === "moderator").length;
+  const [usersCount, setUsersCount] = useState(0);
+  const [roomsCount, setRoomsCount] = useState(0);
+  const [totalMsgs, setTotalMsgs] = useState(0);
+  const [adminCount, setAdminCount] = useState(0);
+  const [modCount, setModCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadStats = async () => {
+      try {
+        const [usersList, roomsList, totalResult] = await Promise.all([
+          usersApi.list(),
+          roomsApi.list(),
+          messagesApi.total(),
+        ]);
+        setUsersCount(usersList.length);
+        setRoomsCount(roomsList.length);
+        setTotalMsgs(totalResult);
+        setAdminCount(usersList.filter((u) => u.role === "admin").length);
+        setModCount(usersList.filter((u) => u.role === "moderator").length);
+      } catch (err) {
+        console.error("Failed to load admin stats:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadStats();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-gradient-surface min-h-screen">
+        <div className="text-center space-y-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
+          <p className="text-sm text-muted-foreground">Loading overview...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 overflow-y-auto p-6 lg:p-10 bg-gradient-surface">
       <header className="mb-8">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Admin</p>
-        <h1 className="text-3xl font-bold flex items-center gap-2"><Crown className="h-7 w-7 text-warning" /> Admin overview</h1>
+        <h1 className="text-3xl font-bold flex items-center gap-2">
+          <Crown className="h-7 w-7 text-warning" /> Admin overview
+        </h1>
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
-        <Stat icon={<Users />} label="Total users" value={users.length} />
-        <Stat icon={<Hash />} label="Total rooms" value={rooms.length} />
+        <Stat icon={<Users />} label="Total users" value={usersCount} />
+        <Stat icon={<Hash />} label="Total rooms" value={roomsCount} />
         <Stat icon={<MessageCircle />} label="Total messages" value={totalMsgs} />
-        <Stat icon={<Crown />} label="Admins / mods" value={`${admins} / ${mods}`} />
+        <Stat icon={<Crown />} label="Admins / mods" value={`${adminCount} / ${modCount}`} />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

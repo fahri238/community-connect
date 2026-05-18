@@ -1,28 +1,55 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Hash, LayoutDashboard, LogOut, Search, Settings, Shield, ShieldCheck, Users, UserCircle, Crown, MessageSquare, Flag } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { reportsApi } from "@/services/api";
+import { reportsApi, roomsApi } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
-import { roomsApi } from "@/services/api";
 import { useEffect, useState } from "react";
 import { socket, EV } from "@/socket/socket";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/Avatar";
 import { RoleBadge } from "@/components/RoleBadge";
+import type { RoomDoc } from "@/data/mockDb";
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [rooms, setRooms] = useState(roomsApi.list());
+  const [rooms, setRooms] = useState<RoomDoc[]>([]);
+  const [openReportsCount, setOpenReportsCount] = useState<number>(0);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    const refresh = () => setRooms(roomsApi.list());
+    if (!user) return;
+
+    const refresh = async () => {
+      try {
+        const list = await roomsApi.list();
+        setRooms(list);
+      } catch (err) {
+        console.error("Failed to load rooms:", err);
+      }
+
+      if (user.role === "moderator" || user.role === "admin") {
+        try {
+          const list = await reportsApi.open();
+          setOpenReportsCount(list.length);
+        } catch (err) {
+          console.error("Failed to load reports count:", err);
+        }
+      }
+    };
+
+    refresh();
     const offJoin = socket.on(EV.userJoined, refresh);
     const offLeft = socket.on(EV.userLeft, refresh);
-    return () => { offJoin(); offLeft(); };
-  }, []);
+    const offReport = socket.on(EV.reportMessage, refresh);
+
+    return () => {
+      offJoin();
+      offLeft();
+      offReport();
+    };
+  }, [user]);
 
   const filteredRooms = rooms.filter((r) => r.roomName.toLowerCase().includes(query.toLowerCase()));
 
@@ -82,7 +109,7 @@ export default function AppLayout() {
             <>
               <p className="mt-5 mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">Moderation</p>
               <NavItem to="/moderator" icon={Shield} label="Mod dashboard" active={pathname === "/moderator"} />
-              <NavItem to="/moderator/reports" icon={Flag} label="Reports" active={pathname.startsWith("/moderator/reports")} badge={reportsApi.open().length} />
+              <NavItem to="/moderator/reports" icon={Flag} label="Reports" active={pathname.startsWith("/moderator/reports")} badge={openReportsCount} />
               <NavItem to="/moderator/logs" icon={ShieldCheck} label="Activity logs" active={pathname.startsWith("/moderator/logs")} />
             </>
           )}
